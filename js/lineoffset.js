@@ -2,8 +2,8 @@
 //
 // Jede Linie wird in Segmente zerlegt. Liegt ein Punkt einer anderen Linie auf einem Segment,
 // wird dort geteilt, damit gemeinsame Straßenabschnitte exakt gleiche Segmente ergeben.
-// Für jedes Segment, das mehrfach befahren wird (andere Gruppe oder Hin- und Rückweg),
-// bekommt jede Befahrung eine eigene "Spur" (slot). Der Versatz wird erst beim Zeichnen
+// Für jedes Segment, das von mehreren Linien (Gruppen) befahren wird,
+// bekommt jede Linie eine eigene "Spur" (slot); gleiche Linien überlappen sich. Der Versatz wird erst beim Zeichnen
 // in Bildschirmpixeln angewendet, damit er bei jeder Zoomstufe gleich breit ist.
 
 const vkey = (c) => c[0].toFixed(6) + ',' + c[1].toFixed(6);
@@ -82,12 +82,14 @@ export function offsetRuns(lines) {
     }
     return info;
   });
+  // Nur verschiedene Linien bekommen eigene Spuren; Hin- und Rückweg derselben Linie liegen übereinander
   for (const list of segs.values()) {
-    const n = list.length;
+    const owners = [...new Set(list.map((e) => e.li))];
+    const n = owners.length;
     if (n < 2) continue;
-    list.forEach((e, r) => {
-      const s = r - (n - 1) / 2; // Spur in kanonischer Richtung
-      e.slot = e.fwd ? s : -s;    // in eigene Fahrtrichtung umrechnen
+    list.forEach((e) => {
+      const s = owners.indexOf(e.li) - (n - 1) / 2; // Spur in kanonischer Richtung
+      e.slot = e.fwd ? s : -s;                      // in eigene Fahrtrichtung umrechnen
     });
   }
 

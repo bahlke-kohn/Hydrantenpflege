@@ -20,7 +20,7 @@ Die Anwendung läuft komplett im Browser (reines HTML/JavaScript, kein Server, k
   - optionaler Startpunkt (z. B. Gerätehaus), auf Wunsch als Rundtour
   - Hydranten nachträglich zwischen Gruppen verschieben, Reihenfolge manuell ändern oder neu optimieren
   - Zeitschätzung aus Strecke × Tempo (Minuten je km, je Fortbewegungsmittel einstellbar) plus Zeit je Hydrantenstopp – beides unter **⚙ Einstellungen**
-- **Ansichten**: Gesamtübersicht aller Gruppen und Einzelansicht je Gruppe, jeweils mit nummerierten Stopps in Gruppenfarbe; mehrfach befahrene Straßenabschnitte werden nebeneinander dargestellt
+- **Ansichten**: Gesamtübersicht aller Gruppen und Einzelansicht je Gruppe, jeweils mit nummerierten Stopps in Gruppenfarbe; von mehreren Gruppen befahrene Straßenabschnitte werden nebeneinander dargestellt
 - Seitenleiste in der Breite verstellbar (Rand ziehen, Doppelklick = Standardbreite)
 - **Speichern/Laden** jeder Ansicht als XML-Datei (Gesamtplanung oder einzelne Gruppe); zusätzlich automatische Zwischenspeicherung im Browser
 - **Laufzettel** als **PDF**, **Word (DOCX)** oder **OpenDocument (ODT)**: Gruppennummer, Karte mit nummerierter Route und Tabelle (Nr., Hydrantennummer, Adresse, Beschreibung, Abhak-Feld, Platz für handschriftliche Bemerkungen); optional mit Übersichtsseite
