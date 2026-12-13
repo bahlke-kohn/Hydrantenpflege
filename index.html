@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hydrantenpflege – Spülplanung</title>
+  <meta name="description" content="Planung von Hydranten-Spülungen: Gebiet wählen, Hydranten aus OpenStreetMap laden, Gruppen bilden, Routen optimieren und Laufzettel drucken.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <button id="btnToggleSidebar" class="icon-btn" title="Seitenleiste ein-/ausblenden" aria-label="Seitenleiste">☰</button>
+    <div class="brand">
+      <img src="favicon.svg" alt="" width="26" height="26">
+      <span>Hydrantenpflege</span>
+      <small>Spülplanung</small>
+    </div>
+    <nav id="viewTabs" class="view-tabs" aria-label="Ansichten"></nav>
+    <div class="topbar-actions">
+      <button id="btnXmlExport" class="btn btn-ghost" title="Aktuelle Ansicht als XML speichern">XML speichern</button>
+      <label class="btn btn-ghost" title="Gespeicherte XML-Datei laden">XML laden
+        <input type="file" id="fileXmlImport" accept=".xml,text/xml" hidden>
+      </label>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside id="sidebar" class="sidebar">
+
+      <!-- 1. Gebiet -->
+      <section class="panel" id="panelArea">
+        <h2><span class="step">1</span> Gebiet festlegen</h2>
+        <form id="formSearch" class="row" autocomplete="off">
+          <input type="search" id="inpSearch" placeholder="Stadt oder Gemeinde, z. B. Elmshorn">
+          <button type="submit" class="btn">Suchen</button>
+        </form>
+        <ul id="searchResults" class="result-list"></ul>
+        <div class="row wrap">
+          <button id="btnDrawPolygon" class="btn btn-ghost" type="button">✏️ Fläche zeichnen</button>
+          <button id="btnDrawRect" class="btn btn-ghost" type="button">▭ Rechteck</button>
+          <button id="btnClearArea" class="btn btn-ghost" type="button">Gebiet löschen</button>
+        </div>
+        <p id="areaInfo" class="muted small">Noch kein Gebiet gewählt.</p>
+      </section>
+
+      <!-- 2. Hydranten -->
+      <section class="panel" id="panelHydrants">
+        <h2><span class="step">2</span> Hydranten</h2>
+        <div class="row wrap">
+          <button id="btnLoadOsm" class="btn" type="button">Aus OpenStreetMap laden</button>
+          <label class="btn btn-ghost">Eigene importieren …
+            <input type="file" id="fileHydrantImport" accept=".csv,.txt,.geojson,.json,.gpx,.kml" hidden>
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" id="chkMerge" checked> Doppelte (≤ 10 m) beim Import zusammenführen</label>
+        <details class="hint">
+          <summary>Import-Formate</summary>
+          <p><b>CSV/TXT</b> mit Spalten <code>lat; lon; nummer; adresse; beschreibung</code> (Kopfzeile optional, Trenner <code>;</code> <code>,</code> oder Tab).<br>
+          <b>GeoJSON</b> (Punkte, Eigenschaften <code>ref/nummer</code>, <code>adresse</code>, <code>beschreibung</code>), <b>GPX</b> (Wegpunkte) und <b>KML</b> (Placemarks).</p>
+        </details>
+        <div id="hydrantStats" class="stats"></div>
+        <div class="row wrap">
+          <button id="btnGeocode" class="btn btn-ghost" type="button" title="Fehlende Adressen per Nominatim ermitteln (1 Anfrage/Sekunde)">Adressen ergänzen</button>
+          <button id="btnClearHydrants" class="btn btn-ghost" type="button">Alle entfernen</button>
+        </div>
+        <p class="muted small">Tipp: Hydrant anklicken, um Nummer, Adresse oder Beschreibung zu bearbeiten oder ihn auszuschließen.</p>
+      </section>
+
+      <!-- 3. Gruppen -->
+      <section class="panel" id="panelGroups">
+        <h2><span class="step">3</span> Gruppen &amp; Routen</h2>
+        <div class="grid2">
+          <label>Anzahl Gruppen/Trupps
+            <input type="number" id="inpGroups" min="1" max="30" value="3">
+          </label>
+          <label>Fortbewegung
+            <select id="selMode">
+              <option value="foot">zu Fuß</option>
+              <option value="car">Fahrzeug</option>
+              <option value="bike">Fahrrad</option>
+            </select>
+          </label>
+          <label>Min. je Hydrant
+            <input type="number" id="inpMinutes" min="0" max="120" value="10">
+          </label>
+          <label>Ausgleich nach
+            <select id="selBalance">
+              <option value="count">Anzahl Hydranten</option>
+              <option value="compact">kompakten Gebieten</option>
+            </select>
+          </label>
+        </div>
+        <div class="row wrap">
+          <button id="btnSetStart" class="btn btn-ghost" type="button">📍 Startpunkt setzen</button>
+          <button id="btnClearStart" class="btn btn-ghost" type="button">Startpunkt entfernen</button>
+        </div>
+        <label class="check"><input type="checkbox" id="chkRoundTrip"> Rundtour (zurück zum Startpunkt)</label>
+        <p id="startInfo" class="muted small">Kein Startpunkt – jede Route beginnt am günstigsten Hydranten.</p>
+        <button id="btnPlan" class="btn btn-primary btn-block" type="button">Gruppen bilden &amp; Routen berechnen</button>
+        <div id="groupSummary" class="group-summary"></div>
+      </section>
+
+      <!-- 4. Gruppenansicht -->
+      <section class="panel hidden" id="panelGroupDetail">
+        <h2 id="groupDetailTitle">Gruppe</h2>
+        <div id="groupDetailStats" class="stats"></div>
+        <ol id="stopList" class="stop-list"></ol>
+        <button id="btnReoptimize" class="btn btn-ghost btn-block" type="button">Reihenfolge neu optimieren</button>
+      </section>
+
+      <!-- 5. Export -->
+      <section class="panel" id="panelExport">
+        <h2><span class="step">4</span> Laufzettel</h2>
+        <div class="grid2">
+          <label>Umfang
+            <select id="selPrintScope"></select>
+          </label>
+          <label>Titel/Anlass
+            <input type="text" id="inpTitle" placeholder="Hydrantenspülung 2026">
+          </label>
+        </div>
+        <div class="row wrap">
+          <button class="btn" data-export="pdf" type="button">PDF</button>
+          <button class="btn" data-export="docx" type="button">Word (DOCX)</button>
+          <button class="btn" data-export="odt" type="button">OpenDocument (ODT)</button>
+        </div>
+      </section>
+
+      <footer class="sidebar-foot small muted">
+        Kartendaten © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>.
+        Routing: <a href="https://routing.openstreetmap.de" target="_blank" rel="noopener">FOSSGIS OSRM</a>,
+        Suche: Nominatim, Abfrage: Overpass API.
+        <button id="btnSettings" class="link-btn" type="button">Server-Einstellungen</button>
+      </footer>
+    </aside>
+
+    <main class="map-wrap">
+      <div id="map"></div>
+      <div id="mapHint" class="map-hint hidden"></div>
+      <div id="legend" class="legend hidden"></div>
+    </main>
+  </div>
+
+  <div id="busy" class="busy hidden" role="status" aria-live="polite">
+    <div class="busy-box">
+      <div class="spinner"></div>
+      <div id="busyText">Bitte warten …</div>
+      <div class="progress"><div id="busyBar"></div></div>
+      <button id="btnBusyCancel" class="btn btn-ghost hidden" type="button">Abbrechen</button>
+    </div>
+  </div>
+
+  <dialog id="dlgSettings">
+    <form method="dialog" class="dlg">
+      <h3>Server-Einstellungen</h3>
+      <p class="small muted">Standardmäßig werden die freien Dienste der OSM-Community genutzt. Bei eigener Infrastruktur können die Adressen angepasst werden.</p>
+      <label>Overpass-API<input type="url" id="setOverpass"></label>
+      <label>Nominatim<input type="url" id="setNominatim"></label>
+      <label>OSRM zu Fuß<input type="url" id="setOsrmFoot"></label>
+      <label>OSRM Fahrzeug<input type="url" id="setOsrmCar"></label>
+      <label>OSRM Fahrrad<input type="url" id="setOsrmBike"></label>
+      <label>Kachel-Server (Druck)<input type="text" id="setTiles"></label>
+      <div class="row end">
+        <button value="reset" class="btn btn-ghost" id="btnSettingsReset">Zurücksetzen</button>
+        <button value="cancel" class="btn btn-ghost">Abbrechen</button>
+        <button value="ok" class="btn btn-primary" id="btnSettingsSave">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
