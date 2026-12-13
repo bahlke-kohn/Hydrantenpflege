@@ -24,6 +24,7 @@
       <label class="btn btn-ghost" title="Gespeicherte XML-Datei laden">XML laden
         <input type="file" id="fileXmlImport" accept=".xml,text/xml" hidden>
       </label>
+      <button id="btnSettingsTop" class="btn btn-ghost" type="button" title="Einstellungen (Zeiten, Server)">⚙</button>
     </div>
   </header>
 
@@ -76,21 +77,21 @@
           <label>Anzahl Gruppen/Trupps
             <input type="number" id="inpGroups" min="1" max="30" value="3">
           </label>
-          <label>Fortbewegung
+          <label title="Gilt für neu gebildete Gruppen; je Gruppe in der Gruppenansicht änderbar">Fortbewegung (Standard)
             <select id="selMode">
               <option value="foot">zu Fuß</option>
               <option value="car">Fahrzeug</option>
               <option value="bike">Fahrrad</option>
             </select>
           </label>
-          <label>Min. je Hydrant
-            <input type="number" id="inpMinutes" min="0" max="120" value="10">
-          </label>
           <label>Ausgleich nach
             <select id="selBalance">
               <option value="count">Anzahl Hydranten</option>
               <option value="compact">kompakten Gebieten</option>
             </select>
+          </label>
+          <label>Zeiten
+            <button id="btnTimes" class="btn btn-ghost" type="button">10 min/Stopp ⚙</button>
           </label>
         </div>
         <div class="row wrap">
@@ -106,6 +107,13 @@
       <!-- 4. Gruppenansicht -->
       <section class="panel hidden" id="panelGroupDetail">
         <h2 id="groupDetailTitle">Gruppe</h2>
+        <label class="inline-field">Fortbewegung dieser Gruppe
+          <select id="selGroupMode">
+            <option value="foot">🚶 zu Fuß</option>
+            <option value="car">🚒 Fahrzeug</option>
+            <option value="bike">🚲 Fahrrad</option>
+          </select>
+        </label>
         <div id="groupDetailStats" class="stats"></div>
         <ol id="stopList" class="stop-list"></ol>
         <button id="btnReoptimize" class="btn btn-ghost btn-block" type="button">Reihenfolge neu optimieren</button>
@@ -133,9 +141,10 @@
         Kartendaten © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>.
         Routing: <a href="https://routing.openstreetmap.de" target="_blank" rel="noopener">FOSSGIS OSRM</a>,
         Suche: Nominatim, Abfrage: Overpass API.
-        <button id="btnSettings" class="link-btn" type="button">Server-Einstellungen</button>
+        <button id="btnSettings" class="link-btn" type="button">Einstellungen</button>
       </footer>
     </aside>
+    <div id="sidebarResizer" class="resizer" title="Breite ziehen (Doppelklick: Standardbreite)" role="separator" aria-orientation="vertical"></div>
 
     <main class="map-wrap">
       <div id="map"></div>
@@ -155,14 +164,26 @@
 
   <dialog id="dlgSettings">
     <form method="dialog" class="dlg">
-      <h3>Server-Einstellungen</h3>
-      <p class="small muted">Standardmäßig werden die freien Dienste der OSM-Community genutzt. Bei eigener Infrastruktur können die Adressen angepasst werden.</p>
-      <label>Overpass-API<input type="url" id="setOverpass"></label>
-      <label>Nominatim<input type="url" id="setNominatim"></label>
-      <label>OSRM zu Fuß<input type="url" id="setOsrmFoot"></label>
-      <label>OSRM Fahrzeug<input type="url" id="setOsrmCar"></label>
-      <label>OSRM Fahrrad<input type="url" id="setOsrmBike"></label>
-      <label>Kachel-Server (Druck)<input type="text" id="setTiles"></label>
+      <h3>Einstellungen</h3>
+      <h4>Zeiten</h4>
+      <p class="small muted">Die Weg- bzw. Fahrzeit jeder Gruppe wird aus der Streckenlänge und dem Tempo ihres Fortbewegungsmittels berechnet. Dazu kommt die Zeit je Hydrantenstopp (Anfahren, Spülen, Abbauen).</p>
+      <div class="grid2">
+        <label>Minuten je Hydrantenstopp<input type="number" id="setMinutes" min="0" max="600" step="0.5"></label>
+        <span></span>
+        <label>🚶 zu Fuß – Minuten je km<input type="number" id="setPaceFoot" min="0.5" max="120" step="0.5"><span id="setPaceFootKmh" class="small"></span></label>
+        <label>🚲 Fahrrad – Minuten je km<input type="number" id="setPaceBike" min="0.5" max="120" step="0.5"><span id="setPaceBikeKmh" class="small"></span></label>
+        <label>🚒 Fahrzeug – Minuten je km<input type="number" id="setPaceCar" min="0.5" max="120" step="0.5"><span id="setPaceCarKmh" class="small"></span></label>
+      </div>
+      <details>
+        <summary>Server</summary>
+        <p class="small muted">Standardmäßig werden die freien Dienste der OSM-Community genutzt. Bei eigener Infrastruktur können die Adressen angepasst werden.</p>
+        <label>Overpass-API<input type="url" id="setOverpass"></label>
+        <label>Nominatim<input type="url" id="setNominatim"></label>
+        <label>OSRM zu Fuß<input type="url" id="setOsrmFoot"></label>
+        <label>OSRM Fahrzeug<input type="url" id="setOsrmCar"></label>
+        <label>OSRM Fahrrad<input type="url" id="setOsrmBike"></label>
+        <label>Kachel-Server (Druck)<input type="text" id="setTiles"></label>
+      </details>
       <div class="row end">
         <button value="reset" class="btn btn-ghost" id="btnSettingsReset">Zurücksetzen</button>
         <button value="cancel" class="btn btn-ghost">Abbrechen</button>

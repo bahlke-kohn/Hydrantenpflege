@@ -1,6 +1,7 @@
 // Statische Kartenbilder (für Laufzettel) aus OSM-Kacheln + Routen + nummerierten Punkten
 
 import { getConfig } from './config.js';
+import { offsetRuns, offsetPoints } from './lineoffset.js';
 
 const TILE = 256;
 const lon2x = (lon, z) => ((lon + 180) / 360) * TILE * 2 ** z;
@@ -79,15 +80,21 @@ export async function renderStaticMap(opts) {
   // leicht aufhellen, damit Route und Nummern hervorstechen
   ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(0, 0, W, H);
 
-  // Linien
-  for (const l of opts.lines || []) {
-    if (l.coords.length < 2) continue;
-    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // Linien – überlagernde Abschnitte nebeneinander versetzt
+  const lines = opts.lines || [];
+  const runs = offsetRuns(lines.map((l) => l.coords));
+  const paths = lines.map((l, li) => runs[li].map((r) => {
+    const spacing = opts.offsetSpacing ?? (l.width || 4) + 1;
+    return offsetPoints(r.coords.map(([la, lo]) => { const [x, y] = px(la, lo); return { x, y }; }), r.slot * spacing);
+  }));
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const strokeAll = (style, extra) => lines.forEach((l, li) => paths[li].forEach((p) => {
     ctx.beginPath();
-    l.coords.forEach(([la, lo], i) => { const [x, y] = px(la, lo); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = (l.width || 4) + 3; ctx.stroke();
-    ctx.strokeStyle = l.color || '#c8102e'; ctx.lineWidth = l.width || 4; ctx.stroke();
-  }
+    p.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+    ctx.strokeStyle = style || l.color || '#c8102e'; ctx.lineWidth = (l.width || 4) + extra; ctx.stroke();
+  }));
+  strokeAll('rgba(255,255,255,0.9)', 3);
+  strokeAll(null, 0);
 
   // Marker
   const markers = opts.markers || [];

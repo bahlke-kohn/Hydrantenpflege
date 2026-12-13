@@ -8,6 +8,7 @@ import { stateToXml, xmlToState } from './xml.js';
 import { renderStaticMap } from './staticmap.js';
 import { buildPdf, buildDocx, buildOdt, download, groupMapHeightMm, CONTENT_WIDTH_MM } from './export.js';
 import { getConfig, saveConfig, resetConfig, DEFAULTS } from './config.js';
+import { offsetRuns, offsetPoints } from './lineoffset.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -16,16 +17,18 @@ const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;
 const PALETTE = ['#d7191c', '#2c7bb6', '#1a9641', '#f28e00', '#7b3294', '#008b8b', '#c51b7d', '#8c510a', '#4d4d4d', '#e7298a',
   '#66a61e', '#1f3a93', '#b8860b', '#a50f15', '#006d2c', '#54278f', '#0868ac', '#d95f02', '#7570b3', '#e6ab02'];
 const MODE_LABEL = { foot: 'zu Fuß', car: 'Fahrzeug', bike: 'Fahrrad' };
+const MODE_ICON = { foot: '🚶', car: '🚒', bike: '🚲' };
+const DEFAULT_PACE = { foot: 12, bike: 4, car: 2 }; // Minuten je km
 const STORE_KEY = 'hydrantenpflege.state.v1';
 
 /* ======================= Zustand ======================= */
 
 const state = {
-  settings: { groupCount: 3, mode: 'foot', roundTrip: false, minutesPerHydrant: 10, balance: 'count', title: '', start: null },
+  settings: { groupCount: 3, mode: 'foot', roundTrip: false, minutesPerHydrant: 10, pace: { ...DEFAULT_PACE }, balance: 'count', title: '', start: null },
   area: null,
   areaName: '',
   hydrants: [],
-  groups: [], // {name,color,hydrantIds,geometry,distance,duration,legs,estimated}
+  groups: [], // {name,color,mode,hydrantIds,geometry,distance,duration,legs,estimated}
   view: 'overview', // oder Gruppenindex
 };
 
@@ -41,7 +44,15 @@ function restore() {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
     if (s && s.settings) Object.assign(state, s, { settings: { ...state.settings, ...s.settings } });
   } catch { /* ignorieren */ }
+  normalize();
 }
+/** fehlende Felder älterer Stände ergänzen */
+function normalize() {
+  state.settings.pace = { ...DEFAULT_PACE, ...(state.settings.pace || {}) };
+  state.groups.forEach((g) => { if (!MODE_LABEL[g.mode]) g.mode = state.settings.mode; });
+}
+const groupMode = (g) => (g && MODE_LABEL[g.mode] ? g.mode : state.settings.mode);
+const travelLabel = (mode) => (mode === 'car' ? 'Fahrzeit' : 'Wegzeit');
 
 /* ======================= UI-Helfer ======================= */
 
@@ -85,6 +96,34 @@ const hydrantLayer = L.layerGroup().addTo(map);
 const startLayer = L.layerGroup().addTo(map);
 const canvasRenderer = L.canvas({ padding: 0.3 });
 let markerIndex = new Map();
+
+/** Polylinie mit seitlichem Versatz in Bildschirmpixeln (für nebeneinander liegende Routen) */
+const OffsetPolyline = L.Polyline.extend({
+  _projectLatlngs(latlngs, result, projectedBounds) {
+    const n0 = result.length;
+    L.Polyline.prototype._projectLatlngs.call(this, latlngs, result, projectedBounds);
+    const d = this.options.offset;
+    if (d && latlngs[0] instanceof L.LatLng) {
+      for (let i = n0; i < result.length; i++) result[i] = offsetPoints(result[i], d).map((p) => L.point(p.x, p.y));
+    }
+  },
+});
+
+let runCache = { lines: [], runs: [] };
+function cachedRuns(lines) {
+  if (lines.length !== runCache.lines.length || lines.some((l, i) => l !== runCache.lines[i])) runCache = { lines, runs: offsetRuns(lines) };
+  return runCache.runs;
+}
+/** Linien zeichnen; mehrfach befahrene Abschnitte werden nebeneinander versetzt */
+function drawLines(lines, { weight, spacing, opacity = 0.9, casing = 0 }) {
+  const runs = cachedRuns(lines.map((l) => l.coords));
+  const passes = casing ? [['#fff', weight + casing, 0.8], [null, weight, opacity]] : [[null, weight, opacity]];
+  for (const [col, w, op] of passes) {
+    lines.forEach((l, li) => runs[li].forEach((r) => {
+      new OffsetPolyline(r.coords, { color: col || l.color, weight: w, opacity: op, offset: r.slot * spacing, interactive: false, lineJoin: 'round' }).addTo(routeLayer);
+    }));
+  }
+}
 
 /* ======================= Rendering ======================= */
 
@@ -140,7 +179,7 @@ function numberIcon(n, color, size = 24) {
   const s = String(n).length > 2 ? size + 6 : size;
   return L.divIcon({
     className: '',
-    html: `<div class="num-marker" style="background:${color};width:${s}px;height:${s}px;font-size:${s > 26 ? 10 : 11}px">${n}</div>`,
+    html: `<div class="num-marker" style="background:${color};width:${s}px;height:${s}px;font-size:${s > 26 || size < 22 ? 10 : 11}px">${n}</div>`,
     iconSize: [s, s], iconAnchor: [s / 2, s / 2], popupAnchor: [0, -s / 2],
   });
 }
@@ -164,8 +203,7 @@ function renderMap(fit) {
       m.addTo(hydrantLayer);
     });
     if (g.geometry?.length > 1) {
-      L.polyline(g.geometry, { color: '#fff', weight: 8, opacity: 0.8, interactive: false }).addTo(routeLayer);
-      L.polyline(g.geometry, { color: g.color, weight: 4.5, opacity: 0.95, interactive: false }).addTo(routeLayer);
+      drawLines([{ coords: g.geometry, color: g.color }], { weight: 4.5, spacing: 6, opacity: 0.95, casing: 3.5 });
       bounds.push(...g.geometry);
     }
     g.hydrantIds.forEach((id, i) => {
@@ -179,19 +217,29 @@ function renderMap(fit) {
       bounds.push([h.lat, h.lon]);
     });
   } else {
-    state.groups.forEach((g) => {
-      if (g.geometry?.length > 1) L.polyline(g.geometry, { color: g.color, weight: 3.5, opacity: 0.85, interactive: false }).addTo(routeLayer);
-    });
+    drawLines(state.groups.filter((g) => g.geometry?.length > 1).map((g) => ({ coords: g.geometry, color: g.color })), { weight: 3.5, spacing: 4.5, opacity: 0.9 });
     state.hydrants.forEach((h) => {
       const scoped = inScope(h);
+      const gi = groupOf(h.id);
+      if (gi >= 0) {
+        // eingeplante Hydranten mit Stoppnummer in Gruppenfarbe
+        const g = state.groups[gi], nr = g.hydrantIds.indexOf(h.id) + 1;
+        const m = L.marker([h.lat, h.lon], { icon: numberIcon(nr, g.color, 20), riseOnHover: true, zIndexOffset: 500 });
+        m.bindTooltip(`${g.name}, Stopp ${nr}${h.ref ? ' · Hydrant ' + h.ref : ''}${h.address ? ' – ' + h.address : ''}`, { direction: 'top', offset: [0, -9] });
+        m.bindPopup(() => popupContent(h), { minWidth: 250 });
+        m.on('popupopen', (e) => wirePopup(e.popup, h));
+        m.addTo(hydrantLayer);
+        markerIndex.set(h.id, m);
+        bounds.push([h.lat, h.lon]);
+        return;
+      }
       const m = L.circleMarker([h.lat, h.lon], {
         renderer: canvasRenderer,
         radius: scoped ? 6 : 4,
         color: '#fff', weight: 1.5,
         fillColor: hydrantColor(h), fillOpacity: scoped ? 0.95 : 0.6,
       });
-      const gi = groupOf(h.id);
-      m.bindTooltip(`${h.ref ? 'Hydrant ' + h.ref : 'Hydrant'}${gi >= 0 ? ' · ' + state.groups[gi].name + ', Stopp ' + (state.groups[gi].hydrantIds.indexOf(h.id) + 1) : ''}${h.excluded ? ' (ausgeschlossen)' : ''}`);
+      m.bindTooltip(`${h.ref ? 'Hydrant ' + h.ref : 'Hydrant'}${h.excluded ? ' (ausgeschlossen)' : scoped ? ' (noch keiner Gruppe zugeordnet)' : ''}`);
       m.bindPopup(() => popupContent(h), { minWidth: 250 });
       m.on('popupopen', (e) => wirePopup(e.popup, h));
       m.addTo(hydrantLayer);
@@ -249,9 +297,12 @@ function renderStats() {
     : '<span class="muted small">Noch keine Hydranten geladen.</span>';
 }
 
+/** Wegzeit aus Streckenlänge und eingestelltem Tempo (min/km) + Zeit je Hydrantenstopp */
 function groupTotals(g) {
+  const pace = state.settings.pace?.[groupMode(g)] ?? DEFAULT_PACE[groupMode(g)];
+  const travel = ((g.distance || 0) / 1000) * pace * 60;
   const work = g.hydrantIds.length * state.settings.minutesPerHydrant * 60;
-  return { travel: g.duration || 0, total: (g.duration || 0) + work };
+  return { travel, total: travel + work };
 }
 
 function renderGroupSummary() {
@@ -261,7 +312,7 @@ function renderGroupSummary() {
   el.innerHTML = state.groups.map((g, i) => {
     const t = groupTotals(g);
     return `<div class="group-card" data-g="${i}"><span class="swatch" style="background:${g.color}"></span>
-      <div><b>${escHtml(g.name)}</b><br><span class="muted">${g.hydrantIds.length} Hydranten · ${fmtDistance(g.distance)}</span></div>
+      <div><b>${escHtml(g.name)}</b> <span title="${MODE_LABEL[groupMode(g)]}">${MODE_ICON[groupMode(g)]}</span><br><span class="muted">${g.hydrantIds.length} Hydranten · ${fmtDistance(g.distance)}</span></div>
       <div style="text-align:right">${fmtDuration(t.total)}<br><span class="muted small">Weg ${fmtDuration(t.travel)}</span></div></div>`;
   }).join('') + (est ? '<p class="small muted">⚠ Teilweise Luftlinien-Schätzung (Routing-Server nicht erreichbar).</p>' : '');
   el.querySelectorAll('.group-card').forEach((c) => (c.onclick = () => setView(+c.dataset.g)));
@@ -279,7 +330,8 @@ function renderGroupDetail() {
   };
   const t = groupTotals(g);
   $('groupDetailStats').innerHTML = `<div class="stat"><b>${g.hydrantIds.length}</b>Hydranten</div><div class="stat"><b>${fmtDistance(g.distance)}</b>Strecke</div>`
-    + `<div class="stat"><b>${fmtDuration(t.travel)}</b>${state.settings.mode === 'car' ? 'Fahrzeit' : 'Wegzeit'}</div><div class="stat"><b>${fmtDuration(t.total)}</b>inkl. Spülen</div>`;
+    + `<div class="stat"><b>${fmtDuration(t.travel)}</b>${travelLabel(groupMode(g))}</div><div class="stat"><b>${fmtDuration(t.total)}</b>inkl. Spülen</div>`;
+  $('selGroupMode').value = groupMode(g);
   const hmap = byId();
   const list = $('stopList');
   list.innerHTML = g.hydrantIds.map((id, i) => {
@@ -312,7 +364,8 @@ function syncSettingsInputs() {
   const s = state.settings;
   $('inpGroups').value = s.groupCount;
   $('selMode').value = s.mode;
-  $('inpMinutes').value = s.minutesPerHydrant;
+  $('btnTimes').textContent = `${String(s.minutesPerHydrant).replace('.', ',')} min/Stopp ⚙`;
+  $('btnTimes').title = `Zeit je Hydrantenstopp ${s.minutesPerHydrant} min · Tempo: ` + Object.keys(MODE_LABEL).map((m) => `${MODE_LABEL[m]} ${s.pace[m]} min/km`).join(', ');
   $('selBalance').value = s.balance;
   $('chkRoundTrip').checked = s.roundTrip;
   $('chkRoundTrip').disabled = !s.start;
@@ -560,15 +613,44 @@ function markRoutesDirty() {
 /* ======================= Einstellungen ======================= */
 
 $('inpGroups').onchange = (e) => { state.settings.groupCount = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 1)); persist(); };
-$('selMode').onchange = (e) => { state.settings.mode = e.target.value; if (state.groups.length) toast('Fortbewegung geändert – bitte Routen neu berechnen.'); persist(); };
-$('inpMinutes').onchange = (e) => { state.settings.minutesPerHydrant = Math.max(0, parseFloat(e.target.value) || 0); renderAll(); };
+$('selMode').onchange = async (e) => {
+  const mode = e.target.value;
+  state.settings.mode = mode;
+  persist();
+  const other = state.groups.filter((g) => g.mode !== mode);
+  if (!other.length || !confirm(`Fortbewegung „${MODE_LABEL[mode]}“ für alle Gruppen übernehmen und deren Routen neu berechnen?\n\n(Abbrechen: gilt nur für neu gebildete Gruppen. Einzelne Gruppen lassen sich in der Gruppenansicht umstellen.)`)) return;
+  const ctl = (busyCtl = { cancelled: false });
+  try {
+    for (let gi = 0; gi < state.groups.length; gi++) {
+      const g = state.groups[gi];
+      if (g.mode === mode) continue;
+      if (ctl.cancelled) throw new Error('Abgebrochen');
+      busy(`${g.name}: Route „${MODE_LABEL[mode]}“ wird berechnet …`, gi / state.groups.length, true);
+      g.mode = mode;
+      await rebuildGroupRoute(gi, true);
+    }
+    toast('Alle Routen neu berechnet.', 'ok');
+  } catch (err) {
+    toast(err.message === 'Abgebrochen' ? 'Berechnung abgebrochen.' : 'Fehler: ' + err.message, 'error');
+  } finally { idle(); renderAll(); }
+};
+$('selGroupMode').onchange = async (e) => {
+  const gi = state.view, g = state.groups[gi];
+  if (!g) return;
+  g.mode = e.target.value;
+  busyCtl = { cancelled: false };
+  busy(`${g.name}: Route „${MODE_LABEL[g.mode]}“ wird berechnet …`, null, true);
+  try { await rebuildGroupRoute(gi, true); toast(`${g.name}: Fortbewegung ${MODE_LABEL[g.mode]}, Reihenfolge neu optimiert.`, 'ok'); }
+  catch (err) { toast(err.message === 'Abgebrochen' ? 'Berechnung abgebrochen.' : 'Fehler: ' + err.message, 'error'); }
+  finally { idle(); renderAll(); }
+};
 $('selBalance').onchange = (e) => { state.settings.balance = e.target.value; persist(); };
 $('chkRoundTrip').onchange = (e) => { state.settings.roundTrip = e.target.checked; markRoutesDirty(); persist(); };
 $('inpTitle').onchange = (e) => { state.settings.title = e.target.value; persist(); };
 
 /* ======================= Planung ======================= */
 
-const routeOpts = () => ({ mode: state.settings.mode, start: state.settings.start, roundTrip: !!(state.settings.start && state.settings.roundTrip) });
+const routeOpts = (mode) => ({ mode, start: state.settings.start, roundTrip: !!(state.settings.start && state.settings.roundTrip) });
 
 async function planAll() {
   const pts = state.hydrants.filter(inScope);
@@ -588,13 +670,15 @@ async function planAll() {
       if (ctl.cancelled) throw new Error('Abgebrochen');
       const members = clusters[gi].map((i) => pts[i]);
       busy(`Gruppe ${gi + 1}/${clusters.length}: Reihenfolge wird optimiert (${members.length} Hydranten) …`, (gi + 0.2) / clusters.length, true);
-      const { order, matrixEstimated } = await optimizeGroup(members, routeOpts(), ctl);
+      const mode = state.settings.mode;
+      const { order, matrixEstimated } = await optimizeGroup(members, routeOpts(mode), ctl);
       const ordered = order.map((i) => members[i]);
       busy(`Gruppe ${gi + 1}/${clusters.length}: Route wird berechnet …`, (gi + 0.7) / clusters.length, true);
-      const route = await buildRoute(ordered, routeOpts(), ctl);
+      const route = await buildRoute(ordered, routeOpts(mode), ctl);
       groups.push({
         name: `Gruppe ${gi + 1}`,
         color: PALETTE[gi % PALETTE.length],
+        mode,
         hydrantIds: ordered.map((h) => h.id),
         geometry: route.coords,
         distance: route.distance,
@@ -619,11 +703,11 @@ async function rebuildGroupRoute(gi, reoptimize = false) {
   const hmap = byId();
   let members = g.hydrantIds.map((id) => hmap.get(id)).filter(Boolean);
   if (reoptimize && members.length > 1) {
-    const { order } = await optimizeGroup(members, routeOpts(), busyCtl);
+    const { order } = await optimizeGroup(members, routeOpts(groupMode(g)), busyCtl);
     members = order.map((i) => members[i]);
   }
   g.hydrantIds = members.map((h) => h.id);
-  const route = await buildRoute(members, routeOpts(), busyCtl);
+  const route = await buildRoute(members, routeOpts(groupMode(g)), busyCtl);
   Object.assign(g, { geometry: route.coords, distance: route.distance, duration: route.duration, legs: route.legs, estimated: route.estimated });
 }
 
@@ -700,6 +784,7 @@ $('fileXmlImport').onchange = async (e) => {
     state.hydrants = s.hydrants;
     const known = new Set(s.hydrants.map((h) => h.id));
     state.groups = s.groups.map((g, i) => ({ ...g, name: g.name || `Gruppe ${i + 1}`, color: g.color || PALETTE[i % PALETTE.length], hydrantIds: g.hydrantIds.filter((id) => known.has(id)) }));
+    normalize();
     const m = /^gruppe-(\d+)$/.exec(s.view);
     state.view = m && state.groups.length === 1 ? 0 : 'overview';
     dirty = false;
@@ -721,6 +806,7 @@ async function groupSheet(g, gi, title) {
   const map = await renderStaticMap({
     width: 900, height: Math.round(900 * groupMapHeightMm(members.length) / CONTENT_WIDTH_MM), scale: 2,
     lines: g.geometry?.length > 1 ? [{ coords: g.geometry, color: g.color, width: 4 }] : [],
+    offsetSpacing: 5,
     markers,
   });
   const t = groupTotals(g);
@@ -732,8 +818,8 @@ async function groupSheet(g, gi, title) {
     facts: [
       ['Hydranten', members.length],
       ['Strecke', fmtDistance(g.distance) + (g.estimated ? ' (geschätzt)' : '')],
-      ['Fortbewegung', MODE_LABEL[state.settings.mode]],
-      [state.settings.mode === 'car' ? 'Fahrzeit' : 'Wegzeit', fmtDuration(t.travel)],
+      ['Fortbewegung', MODE_LABEL[groupMode(g)]],
+      [travelLabel(groupMode(g)), fmtDuration(t.travel)],
       ['Gesamtzeit inkl. Spülen', fmtDuration(t.total)],
       ['Start', s ? (s.name ? s.name.split(',').slice(0, 2).join(',') : 'Startpunkt S') : 'Stopp 1'],
     ],
@@ -750,12 +836,18 @@ async function groupSheet(g, gi, title) {
 async function overviewSheet(title) {
   const hmap = byId();
   const markers = [];
-  state.groups.forEach((g) => g.hydrantIds.forEach((id) => { const h = hmap.get(id); if (h) markers.push({ lat: h.lat, lon: h.lon, color: g.color, radius: 5 }); }));
+  const count = state.groups.reduce((a, g) => a + g.hydrantIds.length, 0);
+  const labelled = count <= 150; // bei sehr vielen Punkten nur farbige Punkte
+  state.groups.forEach((g) => g.hydrantIds.forEach((id, i) => {
+    const h = hmap.get(id);
+    if (h) markers.push(labelled ? { lat: h.lat, lon: h.lon, color: g.color, label: i + 1, radius: count > 80 ? 7 : 8 } : { lat: h.lat, lon: h.lon, color: g.color, radius: 5 });
+  }));
   const s = state.settings.start;
   if (s) markers.push({ lat: s.lat, lon: s.lon, label: 'S', color: '#1d2430', shape: 'square', radius: 9 });
   const map = await renderStaticMap({
     width: 900, height: Math.round(900 * 165 / CONTENT_WIDTH_MM), scale: 2,
     lines: state.groups.filter((g) => g.geometry?.length > 1).map((g) => ({ coords: g.geometry, color: g.color, width: 3.5 })),
+    offsetSpacing: 4,
     markers,
   });
   const total = state.groups.reduce((a, g) => a + g.hydrantIds.length, 0);
@@ -769,12 +861,12 @@ async function overviewSheet(title) {
       ['Gruppen', state.groups.length],
       ['Hydranten', total],
       ['Gesamtstrecke', fmtDistance(dist)],
-      ['Fortbewegung', MODE_LABEL[state.settings.mode]],
+      ['Fortbewegung', new Set(state.groups.map(groupMode)).size > 1 ? 'gemischt' : MODE_LABEL[groupMode(state.groups[0])]],
       ['Min. je Hydrant', state.settings.minutesPerHydrant],
       ['Stand', new Date().toLocaleDateString('de-DE')],
     ],
     map,
-    summary: state.groups.map((g) => ({ name: g.name, color: g.color, count: g.hydrantIds.length, distance: fmtDistance(g.distance), time: fmtDuration(groupTotals(g).total) })),
+    summary: state.groups.map((g) => ({ name: `${g.name} (${MODE_LABEL[groupMode(g)]})`, color: g.color, count: g.hydrantIds.length, distance: fmtDistance(g.distance), time: fmtDuration(groupTotals(g).total) })),
   };
 }
 
@@ -812,22 +904,74 @@ document.querySelectorAll('[data-export]').forEach((b) => (b.onclick = () => exp
 
 $('btnToggleSidebar').onclick = () => { $('sidebar').classList.toggle('collapsed'); setTimeout(() => map.invalidateSize(), 50); };
 
+// Breite der Seitenleiste per Ziehen anpassen (Doppelklick = Standard)
+const SIDEBAR_KEY = 'hydrantenpflege.sidebarWidth';
+function setSidebarWidth(w, save = true) {
+  if (w == null) { document.documentElement.style.removeProperty('--sidebar-w'); localStorage.removeItem(SIDEBAR_KEY); }
+  else {
+    w = Math.round(Math.max(300, Math.min(w, window.innerWidth * 0.7)));
+    document.documentElement.style.setProperty('--sidebar-w', w + 'px');
+    if (save) localStorage.setItem(SIDEBAR_KEY, w);
+  }
+  map.invalidateSize();
+}
+{
+  const saved = parseInt(localStorage.getItem(SIDEBAR_KEY), 10);
+  if (saved) setSidebarWidth(saved, false);
+  const rz = $('sidebarResizer');
+  let dragging = false;
+  rz.addEventListener('pointerdown', (e) => { dragging = true; rz.setPointerCapture(e.pointerId); rz.classList.add('active'); document.body.classList.add('resizing'); e.preventDefault(); });
+  rz.addEventListener('pointermove', (e) => { if (dragging) setSidebarWidth(e.clientX - $('sidebar').getBoundingClientRect().left, false); });
+  const end = (e) => {
+    if (!dragging) return;
+    dragging = false; rz.classList.remove('active'); document.body.classList.remove('resizing');
+    setSidebarWidth(e.clientX - $('sidebar').getBoundingClientRect().left);
+  };
+  rz.addEventListener('pointerup', end);
+  rz.addEventListener('pointercancel', end);
+  rz.addEventListener('dblclick', () => setSidebarWidth(null));
+}
+
 const SETTINGS_FIELDS = { setOverpass: 'overpass', setNominatim: 'nominatim', setOsrmFoot: 'osrmFoot', setOsrmCar: 'osrmCar', setOsrmBike: 'osrmBike', setTiles: 'tiles' };
-$('btnSettings').onclick = () => {
+const PACE_FIELDS = { setPaceFoot: 'foot', setPaceBike: 'bike', setPaceCar: 'car' };
+function showKmh() {
+  for (const id of Object.keys(PACE_FIELDS)) {
+    const v = parseFloat($(id).value.replace(',', '.'));
+    $(id + 'Kmh').textContent = v > 0 ? `≈ ${(60 / v).toFixed(1).replace('.', ',')} km/h` : '';
+  }
+}
+function openSettings() {
   const c = getConfig();
   for (const [id, k] of Object.entries(SETTINGS_FIELDS)) $(id).value = c[k];
+  for (const [id, m] of Object.entries(PACE_FIELDS)) $(id).value = state.settings.pace[m];
+  $('setMinutes').value = state.settings.minutesPerHydrant;
+  showKmh();
   $('dlgSettings').showModal();
-};
+}
+Object.keys(PACE_FIELDS).forEach((id) => $(id).addEventListener('input', showKmh));
+$('btnSettings').onclick = openSettings;
+$('btnSettingsTop').onclick = openSettings;
+$('btnTimes').onclick = openSettings;
 $('dlgSettings').addEventListener('close', () => {
   const v = $('dlgSettings').returnValue;
   if (v === 'ok') {
     const c = getConfig();
     for (const [id, k] of Object.entries(SETTINGS_FIELDS)) c[k] = $(id).value.trim() || DEFAULTS[k];
     saveConfig(c);
-    toast('Server-Einstellungen gespeichert.', 'ok');
+    for (const [id, m] of Object.entries(PACE_FIELDS)) {
+      const p = parseFloat($(id).value.replace(',', '.'));
+      state.settings.pace[m] = p > 0 ? Math.min(p, 120) : DEFAULT_PACE[m];
+    }
+    const min = parseFloat($('setMinutes').value.replace(',', '.'));
+    state.settings.minutesPerHydrant = min >= 0 ? Math.min(min, 600) : 10;
+    renderAll();
+    toast('Einstellungen gespeichert.', 'ok');
   } else if (v === 'reset') {
     resetConfig();
-    toast('Server-Einstellungen zurückgesetzt.', 'ok');
+    state.settings.pace = { ...DEFAULT_PACE };
+    state.settings.minutesPerHydrant = 10;
+    renderAll();
+    toast('Einstellungen zurückgesetzt.', 'ok');
   }
 });
 

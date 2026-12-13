@@ -18,7 +18,7 @@ export function stateToXml(state, scope = 'all') {
   const L = [];
   L.push('<?xml version="1.0" encoding="UTF-8"?>');
   L.push(`<hydrantenplanung version="1" erstellt="${new Date().toISOString()}" ansicht="${scope === 'all' ? 'uebersicht' : 'gruppe-' + (scope + 1)}">`);
-  L.push(`  <einstellungen gruppen="${s.groupCount}" modus="${esc(s.mode)}" rundtour="${!!s.roundTrip}" minutenJeHydrant="${s.minutesPerHydrant}" ausgleich="${esc(s.balance)}" titel="${esc(s.title || '')}"/>`);
+  L.push(`  <einstellungen gruppen="${s.groupCount}" modus="${esc(s.mode)}" rundtour="${!!s.roundTrip}" minutenJeHydrant="${s.minutesPerHydrant}" minutenJeKmFuss="${s.pace?.foot ?? ''}" minutenJeKmFahrrad="${s.pace?.bike ?? ''}" minutenJeKmFahrzeug="${s.pace?.car ?? ''}" ausgleich="${esc(s.balance)}" titel="${esc(s.title || '')}"/>`);
   if (s.start) L.push(`  <startpunkt lat="${s.start.lat}" lon="${s.start.lon}" name="${esc(s.start.name || '')}"/>`);
   if (state.area) L.push(`  <gebiet name="${esc(state.areaName || '')}">${cdata(JSON.stringify(state.area))}</gebiet>`);
   L.push(`  <hydranten anzahl="${hydrants.length}">`);
@@ -31,7 +31,7 @@ export function stateToXml(state, scope = 'all') {
   L.push('  </hydranten>');
   L.push(`  <gruppen anzahl="${groups.length}">`);
   for (const g of groups) {
-    L.push(`    <gruppe name="${esc(g.name)}" farbe="${esc(g.color)}" strecke="${Math.round(g.distance || 0)}" fahrzeit="${Math.round(g.duration || 0)}" geschaetzt="${!!g.estimated}">`);
+    L.push(`    <gruppe name="${esc(g.name)}" farbe="${esc(g.color)}" modus="${esc(g.mode || s.mode)}" strecke="${Math.round(g.distance || 0)}" fahrzeit="${Math.round(g.duration || 0)}" geschaetzt="${!!g.estimated}">`);
     g.hydrantIds.forEach((id, i) => L.push(`      <stopp nr="${i + 1}" hydrant="${esc(id)}"/>`));
     if (g.geometry?.length) L.push(`      <linie>${g.geometry.map((c) => c[0].toFixed(6) + ',' + c[1].toFixed(6)).join(' ')}</linie>`);
     if (g.legs?.length) L.push(`      <abschnitte>${g.legs.map((l) => Math.round(l.distance) + ':' + Math.round(l.duration)).join(' ')}</abschnitte>`);
@@ -58,6 +58,8 @@ export function xmlToState(text) {
     mode: attr(e, 'modus', 'foot'),
     roundTrip: bool(attr(e, 'rundtour', 'false')),
     minutesPerHydrant: parseFloat(attr(e, 'minutenJeHydrant', '10')) || 0,
+    pace: Object.fromEntries([['foot', 'minutenJeKmFuss'], ['bike', 'minutenJeKmFahrrad'], ['car', 'minutenJeKmFahrzeug']]
+      .map(([k, a]) => [k, parseFloat(attr(e, a, ''))]).filter(([, v]) => v > 0)),
     balance: attr(e, 'ausgleich', 'count'),
     title: attr(e, 'titel', ''),
     start: sp ? { lat: +attr(sp, 'lat'), lon: +attr(sp, 'lon'), name: attr(sp, 'name') } : null,
@@ -84,6 +86,7 @@ export function xmlToState(text) {
     return {
       name: attr(g, 'name'),
       color: attr(g, 'farbe'),
+      mode: attr(g, 'modus', ''),
       distance: +attr(g, 'strecke', '0'),
       duration: +attr(g, 'fahrzeit', '0'),
       estimated: bool(attr(g, 'geschaetzt')),

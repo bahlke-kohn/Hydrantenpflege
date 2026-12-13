@@ -16,11 +16,12 @@ Die Anwendung läuft komplett im Browser (reines HTML/JavaScript, kein Server, k
   - fehlende Adressen automatisch ergänzen (Nominatim)
 - **Gruppen & Routen**
   - Aufteilung auf beliebig viele Gruppen/Trupps (gleich viele Hydranten oder kompakte Gebiete)
-  - Routenoptimierung zu Fuß, mit Fahrzeug oder Fahrrad auf echten Straßenentfernungen (OSRM)
+  - Routenoptimierung zu Fuß, mit Fahrzeug oder Fahrrad auf echten Straßenentfernungen (OSRM) – das Fortbewegungsmittel ist je Gruppe einzeln einstellbar
   - optionaler Startpunkt (z. B. Gerätehaus), auf Wunsch als Rundtour
   - Hydranten nachträglich zwischen Gruppen verschieben, Reihenfolge manuell ändern oder neu optimieren
-  - Zeitschätzung inkl. Spüldauer je Hydrant
-- **Ansichten**: Gesamtübersicht aller Gruppen und Einzelansicht je Gruppe mit nummerierten Stopps
+  - Zeitschätzung aus Strecke × Tempo (Minuten je km, je Fortbewegungsmittel einstellbar) plus Zeit je Hydrantenstopp – beides unter **⚙ Einstellungen**
+- **Ansichten**: Gesamtübersicht aller Gruppen und Einzelansicht je Gruppe, jeweils mit nummerierten Stopps in Gruppenfarbe; mehrfach befahrene Straßenabschnitte werden nebeneinander dargestellt
+- Seitenleiste in der Breite verstellbar (Rand ziehen, Doppelklick = Standardbreite)
 - **Speichern/Laden** jeder Ansicht als XML-Datei (Gesamtplanung oder einzelne Gruppe); zusätzlich automatische Zwischenspeicherung im Browser
 - **Laufzettel** als **PDF**, **Word (DOCX)** oder **OpenDocument (ODT)**: Gruppennummer, Karte mit nummerierter Route und Tabelle (Nr., Hydrantennummer, Adresse, Beschreibung, Abhak-Feld, Platz für handschriftliche Bemerkungen); optional mit Übersichtsseite
 
@@ -59,4 +60,4 @@ Danach <http://localhost:8000> im Browser öffnen.
 - Routing: [FOSSGIS-OSRM](https://routing.openstreetmap.de)
 - [Leaflet](https://leafletjs.com), [Leaflet-Geoman](https://geoman.io), [jsPDF](https://github.com/parallax/jsPDF) + AutoTable, [JSZip](https://stuk.github.io/jszip/)
 
-Die öffentlichen Dienste sind kostenlos, aber für moderate Nutzung gedacht. Bei sehr großen Gebieten oder häufiger Nutzung können unter **Server-Einstellungen** (unten in der Seitenleiste) eigene Server hinterlegt werden. Ist der Routing-Server nicht erreichbar, rechnet das Tool mit einer Luftlinien-Schätzung weiter und weist darauf hin.
+Die öffentlichen Dienste sind kostenlos, aber für moderate Nutzung gedacht. Bei sehr großen Gebieten oder häufiger Nutzung können unter **⚙ Einstellungen → Server** eigene Server hinterlegt werden. Ist der Routing-Server nicht erreichbar, rechnet das Tool mit einer Luftlinien-Schätzung weiter und weist darauf hin.
