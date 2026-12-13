@@ -67,7 +67,7 @@ python tools/update_hydrants.py --fresh
 git add data/hydrants && git commit -m "Hydrantenliste aktualisiert" && git push
 ```
 
-Das Skript fragt Deutschland kachelweise über die Overpass API ab (Dauer je nach Serverlast ca. 30–90 Minuten) und kann nach einem Abbruch ohne `--fresh` fortgesetzt werden. Danach in `index.html` die Versionsnummer `?v=` erhöhen ist nicht nötig – die Liste wird über ihren Stand neu geladen.
+Das Skript fragt Deutschland kachelweise über die Overpass API ab (Dauer je nach Serverlast ca. 30–90 Minuten) und kann nach einem Abbruch ohne `--fresh` fortgesetzt werden. Die Versionsnummer `?v=` in `index.html` muss dafür nicht erhöht werden; die App erkennt den neuen Stand selbst.
 - Orts- und Adresssuche: [Nominatim](https://nominatim.org)
 - Routing: [FOSSGIS-OSRM](https://routing.openstreetmap.de)
 - [Leaflet](https://leafletjs.com), [Leaflet-Geoman](https://geoman.io), [jsPDF](https://github.com/parallax/jsPDF) + AutoTable, [JSZip](https://stuk.github.io/jszip/)
