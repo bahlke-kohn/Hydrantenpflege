@@ -142,18 +142,21 @@ out body;`;
   const data = await overpass(q);
   return data.elements
     .filter((el) => el.type === 'node' && pointInGeometry(el.lat, el.lon, area))
-    .map((el) => {
-      const t = el.tags || {};
-      return {
-        id: 'osm-' + el.id,
-        lat: el.lat,
-        lon: el.lon,
-        ref: t.ref || t['fire_hydrant:ref'] || t['ref:hydrant'] || t.name || '',
-        address: addressFromTags(t),
-        description: describeTags(t),
-        source: 'osm',
-        excluded: false,
-        tags: t,
-      };
-    });
+    .map((el) => osmHydrant(el.id, el.lat, el.lon, el.tags));
+}
+
+/** OSM-Knoten -> Hydrant der App */
+export function osmHydrant(id, lat, lon, tags) {
+  const t = tags || {};
+  return {
+    id: 'osm-' + id,
+    lat,
+    lon,
+    ref: t.ref || t['fire_hydrant:ref'] || t['ref:hydrant'] || t.name || '',
+    address: addressFromTags(t),
+    description: describeTags(t),
+    source: 'osm',
+    excluded: false,
+    tags: t,
+  };
 }

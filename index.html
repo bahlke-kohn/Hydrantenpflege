@@ -8,7 +8,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.css">
-  <link rel="stylesheet" href="css/style.css?v=2">
+  <link rel="stylesheet" href="css/style.css?v=3">
 </head>
 <body>
   <header class="topbar">
@@ -51,11 +51,13 @@
       <section class="panel" id="panelHydrants">
         <h2><span class="step">2</span> Hydranten</h2>
         <div class="row wrap">
-          <button id="btnLoadOsm" class="btn" type="button">Aus OpenStreetMap laden</button>
+          <button id="btnLoadOsm" class="btn" type="button" title="Hydranten im Gebiet laden – aus der mitgelieferten Hydrantenliste oder live von OpenStreetMap">Hydranten im Gebiet laden</button>
           <label class="btn btn-ghost">Eigene importieren …
             <input type="file" id="fileHydrantImport" accept=".csv,.txt,.geojson,.json,.gpx,.kml" hidden>
           </label>
         </div>
+        <label class="check"><input type="checkbox" id="chkLive"> Live von OpenStreetMap abfragen (aktuellster Stand, langsamer)</label>
+        <p id="listInfo" class="muted small"></p>
         <label class="check"><input type="checkbox" id="chkMerge" checked> Doppelte (≤ 10 m) beim Import zusammenführen</label>
         <details class="hint">
           <summary>Import-Formate</summary>
@@ -177,6 +179,8 @@
         <label>🚲 Fahrrad – Minuten je km<input type="number" id="setPaceBike" min="0.5" max="120" step="0.5"><span id="setPaceBikeKmh" class="small"></span></label>
         <label>🚒 Fahrzeug – Minuten je km<input type="number" id="setPaceCar" min="0.5" max="120" step="0.5"><span id="setPaceCarKmh" class="small"></span></label>
       </div>
+      <h4>Hydrantenliste</h4>
+      <p id="setListInfo" class="small">Wird geladen …</p>
       <details>
         <summary>Server</summary>
         <p class="small muted">Standardmäßig werden die freien Dienste der OSM-Community genutzt. Bei eigener Infrastruktur können die Adressen angepasst werden.</p>
@@ -205,18 +209,19 @@
   <!-- Versionsnummer bei jeder Änderung erhöhen, damit Browser keine veralteten Dateien mischen -->
   <script type="importmap">
   { "imports": {
-    "./js/app.js": "./js/app.js?v=2",
-    "./js/config.js": "./js/config.js?v=2",
-    "./js/export.js": "./js/export.js?v=2",
-    "./js/geo.js": "./js/geo.js?v=2",
-    "./js/importers.js": "./js/importers.js?v=2",
-    "./js/lineoffset.js": "./js/lineoffset.js?v=2",
-    "./js/osm.js": "./js/osm.js?v=2",
-    "./js/planner.js": "./js/planner.js?v=2",
-    "./js/staticmap.js": "./js/staticmap.js?v=2",
-    "./js/xml.js": "./js/xml.js?v=2"
+    "./js/app.js": "./js/app.js?v=3",
+    "./js/config.js": "./js/config.js?v=3",
+    "./js/hydrantdb.js": "./js/hydrantdb.js?v=3",
+    "./js/export.js": "./js/export.js?v=3",
+    "./js/geo.js": "./js/geo.js?v=3",
+    "./js/importers.js": "./js/importers.js?v=3",
+    "./js/lineoffset.js": "./js/lineoffset.js?v=3",
+    "./js/osm.js": "./js/osm.js?v=3",
+    "./js/planner.js": "./js/planner.js?v=3",
+    "./js/staticmap.js": "./js/staticmap.js?v=3",
+    "./js/xml.js": "./js/xml.js?v=3"
   } }
   </script>
-  <script type="module" src="./js/app.js?v=2"></script>
+  <script type="module" src="./js/app.js?v=3"></script>
 </body>
 </html>

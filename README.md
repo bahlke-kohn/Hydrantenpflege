@@ -11,6 +11,7 @@ Die Anwendung läuft komplett im Browser (reines HTML/JavaScript, kein Server, k
   - oder eigene Fläche bzw. Rechteck direkt auf der Karte zeichnen
 - **Hydranten**
   - automatisch aus OpenStreetMap laden (`emergency=fire_hydrant`, inkl. Typ, DN, Lage)
+  - für Deutschland aus der mitgelieferten **Hydrantenliste** (`data/hydrants/`, schnell, ohne Abfrage bei OSM); der Stand der letzten Synchronisierung steht unter **⚙ Einstellungen**. Optional live von OpenStreetMap.
   - eigene Hydranten importieren: CSV/TXT, GeoJSON, GPX, KML (Duplikate ≤ 10 m werden zusammengeführt)
   - Nummer, Adresse und Beschreibung per Klick bearbeiten, Hydranten ausschließen
   - fehlende Adressen automatisch ergänzen (Nominatim)
@@ -56,6 +57,17 @@ Danach <http://localhost:8000> im Browser öffnen.
 
 - Karten- und Hydrantendaten © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright) (ODbL)
 - Hydrantenabfrage: [Overpass API](https://overpass-api.de) (mit Ausweich-Servern)
+
+## Hydrantenliste aktualisieren
+
+Die Liste in `data/hydrants/` enthält alle in OpenStreetMap erfassten Hydranten in Deutschland, aufgeteilt in Kacheln von 0,25° × 0,25°. Zum Aktualisieren im Ordner `Hydrantenpflege`:
+
+```
+python tools/update_hydrants.py --fresh
+git add data/hydrants && git commit -m "Hydrantenliste aktualisiert" && git push
+```
+
+Das Skript fragt Deutschland kachelweise über die Overpass API ab (Dauer je nach Serverlast ca. 30–90 Minuten) und kann nach einem Abbruch ohne `--fresh` fortgesetzt werden. Danach in `index.html` die Versionsnummer `?v=` erhöhen ist nicht nötig – die Liste wird über ihren Stand neu geladen.
 - Orts- und Adresssuche: [Nominatim](https://nominatim.org)
 - Routing: [FOSSGIS-OSRM](https://routing.openstreetmap.de)
 - [Leaflet](https://leafletjs.com), [Leaflet-Geoman](https://geoman.io), [jsPDF](https://github.com/parallax/jsPDF) + AutoTable, [JSZip](https://stuk.github.io/jszip/)

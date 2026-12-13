@@ -9,6 +9,7 @@ import { renderStaticMap } from './staticmap.js';
 import { buildPdf, buildDocx, buildOdt, download, groupMapHeightMm, CONTENT_WIDTH_MM } from './export.js';
 import { getConfig, saveConfig, resetConfig, DEFAULTS } from './config.js';
 import { offsetRuns, offsetPoints } from './lineoffset.js';
+import { loadIndex, covers, estimateCount, hydrantsFromList, fmtSync } from './hydrantdb.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -534,11 +535,23 @@ function mergeHydrants(incoming, mergeDuplicates) {
 
 $('btnLoadOsm').onclick = async () => {
   if (!state.area) { toast('Bitte zuerst ein Gebiet festlegen (Suche oder Zeichnen).', 'error'); return; }
-  busy('Hydranten werden aus OpenStreetMap geladen …');
+  const useList = !$('chkLive').checked && await covers(state.area);
+  if (useList) {
+    const est = await estimateCount(state.area);
+    if (est > 20000 && !confirm(`Im gewählten Gebiet liegen bis zu ${est.toLocaleString('de-DE')} Hydranten. So viele lassen sich kaum sinnvoll planen und können den Browser verlangsamen. Trotzdem laden?`)) return;
+  }
+  busy(useList ? 'Hydranten werden aus der Hydrantenliste geladen …' : 'Hydranten werden live aus OpenStreetMap geladen …', useList ? 0 : null);
   try {
-    const list = await fetchHydrants(state.area);
+    let list, source;
+    if (useList) {
+      list = await hydrantsFromList(state.area, (p) => busy('Hydranten werden aus der Hydrantenliste geladen …', p));
+      source = `aus der Hydrantenliste, Stand ${fmtSync((await loadIndex()).synced)}`;
+    } else {
+      list = await fetchHydrants(state.area);
+      source = 'live aus OpenStreetMap';
+    }
     const { added, merged } = mergeHydrants(list, $('chkMerge').checked);
-    toast(`${list.length} Hydranten gefunden (${added} neu${merged ? ', ' + merged + ' zusammengeführt' : ''}).`, 'ok');
+    toast(`${list.length} Hydranten ${source} (${added} neu${merged ? ', ' + merged + ' zusammengeführt' : ''}).`, 'ok');
     renderAll(true);
   } catch (err) {
     toast('Fehler beim Laden: ' + err.message, 'error');
@@ -959,6 +972,7 @@ function openSettings() {
   for (const [id, m] of Object.entries(PACE_FIELDS)) $(id).value = state.settings.pace[m];
   $('setMinutes').value = state.settings.minutesPerHydrant;
   showKmh();
+  showListInfo();
   $('dlgSettings').showModal();
 }
 Object.keys(PACE_FIELDS).forEach((id) => $(id).addEventListener('input', showKmh));
@@ -995,8 +1009,23 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+/** Stand der mitgelieferten Hydrantenliste anzeigen */
+async function showListInfo() {
+  const idx = await loadIndex();
+  if (!idx) {
+    $('setListInfo').textContent = 'Keine Hydrantenliste vorhanden – Hydranten werden immer live von OpenStreetMap geladen.';
+    $('listInfo').textContent = '';
+    return;
+  }
+  $('setListInfo').innerHTML = `${escHtml(idx.region)}: <b>${idx.total.toLocaleString('de-DE')}</b> Hydranten<br>`
+    + `Zuletzt mit OpenStreetMap synchronisiert: <b>${fmtSync(idx.synced)}</b>`
+    + '<br><span class="muted">Für Gebiete außerhalb Deutschlands oder mit Häkchen „Live“ wird direkt bei OpenStreetMap abgefragt.</span>';
+  $('listInfo').textContent = `Hydrantenliste ${idx.region}: Stand ${fmtSync(idx.synced)}`;
+}
+
 /* ======================= Start ======================= */
 
 restore();
+showListInfo();
 if (typeof state.view === 'number' && !state.groups[state.view]) state.view = 'overview';
 renderAll(true);
