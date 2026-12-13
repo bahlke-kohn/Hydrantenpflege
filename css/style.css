@@ -71,6 +71,9 @@ body.resizing #map { pointer-events: none; }
 .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-bottom: 6px; }
 .grid2 > * { min-width: 0; }
 .grid2 input, .grid2 select, .grid2 .btn { width: 100%; max-width: 100%; }
+.input-with-btn { display: flex; gap: 4px; min-width: 0; }
+.input-with-btn input { flex: 1; width: auto; min-width: 0; }
+.grid2 .input-with-btn .btn { width: auto; flex: 0 0 auto; padding: 6px 9px; }
 .grid2 .btn { justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .grid2 label, .dlg label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
 .inline-field { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); margin: 0 0 4px; }

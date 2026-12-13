@@ -56,6 +56,14 @@ const travelLabel = (mode) => (mode === 'car' ? 'Fahrzeit' : 'Wegzeit');
 
 /* ======================= UI-Helfer ======================= */
 
+// Unerwartete Fehler sichtbar machen statt still zu scheitern
+function reportError(msg) {
+  console.error(msg);
+  try { toast('Unerwarteter Fehler: ' + msg + ' – bitte die Seite neu laden (Strg+F5).', 'error'); } catch { alert(msg); }
+}
+window.addEventListener('error', (e) => reportError(e.message));
+window.addEventListener('unhandledrejection', (e) => reportError(e.reason?.message || String(e.reason)));
+
 function toast(msg, type = '') {
   const el = document.createElement('div');
   el.className = 'toast ' + type;
@@ -364,8 +372,8 @@ function syncSettingsInputs() {
   const s = state.settings;
   $('inpGroups').value = s.groupCount;
   $('selMode').value = s.mode;
-  $('btnTimes').textContent = `${String(s.minutesPerHydrant).replace('.', ',')} min/Stopp ⚙`;
-  $('btnTimes').title = `Zeit je Hydrantenstopp ${s.minutesPerHydrant} min · Tempo: ` + Object.keys(MODE_LABEL).map((m) => `${MODE_LABEL[m]} ${s.pace[m]} min/km`).join(', ');
+  if (document.activeElement !== $('inpMinutes')) $('inpMinutes').value = s.minutesPerHydrant;
+  $('btnTimes').title = 'Tempo einstellen – aktuell: ' + Object.keys(MODE_LABEL).map((m) => `${MODE_LABEL[m]} ${s.pace[m]} min/km`).join(', ');
   $('selBalance').value = s.balance;
   $('chkRoundTrip').checked = s.roundTrip;
   $('chkRoundTrip').disabled = !s.start;
@@ -633,6 +641,11 @@ $('selMode').onchange = async (e) => {
   } catch (err) {
     toast(err.message === 'Abgebrochen' ? 'Berechnung abgebrochen.' : 'Fehler: ' + err.message, 'error');
   } finally { idle(); renderAll(); }
+};
+$('inpMinutes').onchange = (e) => {
+  const v = parseFloat(String(e.target.value).replace(',', '.'));
+  state.settings.minutesPerHydrant = v >= 0 ? Math.min(v, 600) : 0;
+  renderAll();
 };
 $('selGroupMode').onchange = async (e) => {
   const gi = state.view, g = state.groups[gi];
