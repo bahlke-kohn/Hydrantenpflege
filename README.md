@@ -30,8 +30,6 @@ Die Anwendung läuft komplett im Browser (reines HTML/JavaScript, kein Server, k
 
 ```csv
 lat;lon;nummer;adresse;beschreibung
-53.7648325;9.8467675;H-101;Drosselbusch 4, 25355 Barmstedt;Unterflurhydrant DN 100
-53.7604394;9.8366424;H-102;;Überflurhydrant
 ```
 
 Die Kopfzeile ist optional (dann gilt die Reihenfolge `lat, lon, nummer, adresse, beschreibung`). Erkannt werden auch Spaltennamen wie `latitude/longitude`, `breite/länge`, `nr`, `ref`, `strasse`, `bemerkung`. Trennzeichen `;`, `,` oder Tabulator.
