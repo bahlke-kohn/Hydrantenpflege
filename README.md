@@ -55,19 +55,21 @@ Danach <http://localhost:8000> im Browser öffnen.
 
 - Karten- und Hydrantendaten © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright) (ODbL)
 - Hydrantenabfrage: [Overpass API](https://overpass-api.de) (mit Ausweich-Servern)
+- Orts- und Adresssuche: [Nominatim](https://nominatim.org)
+- Routing: [FOSSGIS-OSRM](https://routing.openstreetmap.de)
+- [Leaflet](https://leafletjs.com), [Leaflet-Geoman](https://geoman.io), [jsPDF](https://github.com/parallax/jsPDF) + AutoTable, [JSZip](https://stuk.github.io/jszip/)
+
+Die öffentlichen Dienste sind kostenlos, aber für moderate Nutzung gedacht. Bei sehr großen Gebieten oder häufiger Nutzung können unter **⚙ Einstellungen → Server** eigene Server hinterlegt werden. Ist der Routing-Server nicht erreichbar, rechnet das Tool mit einer Luftlinien-Schätzung weiter und weist darauf hin.
 
 ## Hydrantenliste aktualisieren
 
-Die Liste in `data/hydrants/` enthält alle in OpenStreetMap erfassten Hydranten in Deutschland, aufgeteilt in Kacheln von 0,25° × 0,25°. Zum Aktualisieren im Ordner `Hydrantenpflege`:
+Die Liste wird **automatisch am 1. jedes Monats** per GitHub Action (`.github/workflows/update-hydrants.yml`) neu aus OpenStreetMap geladen und committet. Unter **Actions → Hydrantenliste aktualisieren → Run workflow** lässt sich das jederzeit auch von Hand starten. Hinweis: GitHub pausiert zeitgesteuerte Actions in Repositories, in denen 60 Tage lang nichts passiert ist – dann dort einmal wieder aktivieren.
+
+Die Liste in `data/hydrants/` enthält alle in OpenStreetMap erfassten Hydranten in Deutschland, aufgeteilt in Kacheln von 0,25° × 0,25°. Manuell aktualisieren (im Ordner `Hydrantenpflege`):
 
 ```
 python tools/update_hydrants.py --fresh
 git add data/hydrants && git commit -m "Hydrantenliste aktualisiert" && git push
 ```
 
-Das Skript fragt Deutschland kachelweise über die Overpass API ab (Dauer je nach Serverlast ca. 30–90 Minuten) und kann nach einem Abbruch ohne `--fresh` fortgesetzt werden. Die Versionsnummer `?v=` in `index.html` muss dafür nicht erhöht werden; die App erkennt den neuen Stand selbst.
-- Orts- und Adresssuche: [Nominatim](https://nominatim.org)
-- Routing: [FOSSGIS-OSRM](https://routing.openstreetmap.de)
-- [Leaflet](https://leafletjs.com), [Leaflet-Geoman](https://geoman.io), [jsPDF](https://github.com/parallax/jsPDF) + AutoTable, [JSZip](https://stuk.github.io/jszip/)
-
-Die öffentlichen Dienste sind kostenlos, aber für moderate Nutzung gedacht. Bei sehr großen Gebieten oder häufiger Nutzung können unter **⚙ Einstellungen → Server** eigene Server hinterlegt werden. Ist der Routing-Server nicht erreichbar, rechnet das Tool mit einer Luftlinien-Schätzung weiter und weist darauf hin.
+Das Skript fragt Deutschland kachelweise über die Overpass API ab (Dauer je nach Serverlast ca. 1–4 Stunden) und kann nach einem Abbruch ohne `--fresh` fortgesetzt werden. Die Versionsnummer `?v=` in `index.html` muss dafür nicht erhöht werden; die App erkennt den neuen Stand selbst.

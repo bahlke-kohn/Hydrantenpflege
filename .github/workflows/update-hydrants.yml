@@ -1,0 +1,43 @@
+name: Hydrantenliste aktualisieren
+
+# Lädt monatlich alle Hydranten in Deutschland neu aus OpenStreetMap
+# und aktualisiert data/hydrants/. Kann unter "Actions" auch von Hand gestartet werden.
+on:
+  schedule:
+    - cron: '17 3 1 * *'   # am 1. jedes Monats, 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-hydrants
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Hydranten aus OpenStreetMap laden
+        run: python tools/update_hydrants.py --fresh
+
+      - name: Änderungen committen
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/hydrants
+          if git diff --cached --quiet; then
+            echo "Keine Änderungen."
+            exit 0
+          fi
+          total=$(python -c "import json;print(json.load(open('data/hydrants/index.json'))['total'])")
+          git commit -m "Hydrantenliste aktualisiert ($total Hydranten)"
+          git pull --rebase --autostash
+          git push
